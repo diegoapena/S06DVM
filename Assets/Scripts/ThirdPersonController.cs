@@ -1,7 +1,9 @@
+using Sirenix.OdinInspector;
+using System.Collections;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Sirenix.OdinInspector;
+using UnityEngine.SceneManagement;
 
 public class ThirdPersonController : MonoBehaviour
 {
@@ -30,6 +32,7 @@ public class ThirdPersonController : MonoBehaviour
     private bool IsDashing;
     [FoldoutGroup("Controller/Dash")]
     public float dashForce;
+    private bool dashOnCooldown = false;
     [FoldoutGroup("Controller/Dash")]
     public float dashDuration = 0.2f;
     [FoldoutGroup("Controller/Dash")]
@@ -48,7 +51,17 @@ public class ThirdPersonController : MonoBehaviour
     [FoldoutGroup("WallRun")]
     public float maxTimeInAir;
     [FoldoutGroup("WallRun")]
+    private bool wallJumpOnCooldown = false;
+    [FoldoutGroup("WallRun")]
+    public float wallJumpCooldownTime = 5f;
+    [FoldoutGroup("WallRun")]
     public bool enableWallRun;
+    
+    [FoldoutGroup("Player Stats")]
+    public int maxHealth = 100; // Vida máxima del jugador
+    [FoldoutGroup("Player Stats")]
+    private int currentHealth; // Vida actual del jugador
+
 
     Vector3 normalDebug;
     Vector3 impactPoint;
@@ -76,13 +89,24 @@ public class ThirdPersonController : MonoBehaviour
     }
     void Start()
     {
-
+        currentHealth = maxHealth;
     }
     void Update()
     {
         EnableWallRun();
         OnMove();
         //OnSimpleMove();
+    }
+    public void TakeDamage(int damage)
+    {
+        currentHealth -= damage; // Reducir la vida
+        Debug.Log($"Player Health: {currentHealth}");
+
+        if (currentHealth <= 0)
+        {
+            Debug.Log("Player died. Restarting scene...");
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name); // Reiniciar la escena
+        }
     }
 
     public void OnMove()
@@ -151,11 +175,55 @@ public class ThirdPersonController : MonoBehaviour
 
     private void OnJump(InputAction.CallbackContext context)
     {
-        if (!controller.isGrounded) return;
-
-        animator.SetTrigger("Jump");
+        if (enableWallRun && !wallJumpOnCooldown) // Detectar si está en Wall Run y no en cooldown
+        {
+            PerformWallJump();
+            StartCoroutine(WallJumpCooldownCoroutine()); // Inicia la corrutina de cooldown
+        }
+        else if (controller.isGrounded) // Salto normal
+        {
+            animator.SetTrigger("Jump");
+            source.GenerateImpulse();
+            verticalVelocity = jumpForce;
+        }
+    }
+    private void PerformWallJump()
+    {
+        animator.SetTrigger("WallJump");
         source.GenerateImpulse();
-        verticalVelocity = jumpForce;
+        verticalVelocity = jumpForce; 
+        Debug.Log("Wall Jump realizado");
+        // Detectar la pared con raycast lateral
+        RaycastHit hit;
+        if (Physics.Raycast(transform.position, transform.right, out hit, rayLenght) && hit.collider.CompareTag("Wall"))
+        {
+            // UN poco de logica el impulspo hacia la izquierda si la pared está a la derecha
+            ApplyWallJumpImpulse(-transform.right, hit.normal);
+        }
+        else if (Physics.Raycast(transform.position, -transform.right, out hit, rayLenght) && hit.collider.CompareTag("Wall"))
+        {
+            // UN poco de logica el impulspo hacia la derecha si la pared está a la izquierda
+            ApplyWallJumpImpulse(transform.right, hit.normal);
+        }
+    }
+    private void ApplyWallJumpImpulse(Vector3 horizontalDirection, Vector3 wallNormal)
+    {
+        // Aplicar impulso horizontal y vertical
+        Vector3 jumpDirection = horizontalDirection + Vector3.up;
+        verticalVelocity = jumpForce; // Impulso vertical
+        controller.Move(jumpDirection.normalized * jumpForce * Time.deltaTime); // Impulso horizontal
+
+        
+        animator.SetTrigger("WallJump");
+        source.GenerateImpulse();
+        Debug.Log("Wall Jump realizado");
+    }
+
+    private IEnumerator WallJumpCooldownCoroutine()
+    {
+        wallJumpOnCooldown = true; // Activo el cooldown
+        yield return new WaitForSeconds(wallJumpCooldownTime); // waitforseconds con el tiempo de cooldown
+        wallJumpOnCooldown = false; // booleano que reactica la habilidad de wall jump
     }
     public void OnSimpleMove()
     {
@@ -177,26 +245,43 @@ public class ThirdPersonController : MonoBehaviour
     }
     private void OnDash(InputAction.CallbackContext context)
     {
-        IsDashing = true;
-        dashTimer = dashDuration;
+        if (dashOnCooldown) return; // Si está en cooldown, obiamente no hace nada
+        {
+            IsDashing = true;
+            dashTimer = dashDuration;
+            StartCoroutine(DashCooldownCoroutine()); // Inicio la corrutina de cooldown 
+        }
+    }
+
+    private IEnumerator DashCooldownCoroutine()
+    {
+        dashOnCooldown = true;
+        yield return new WaitForSeconds(5f); // Espera 5 segundos
+        dashOnCooldown = false;
     }
 
     public void EnableWallRun()
     {
-        //->mejor castearlo desde una referenia en los piez
+       
         RaycastHit hit = default;
 
         Physics.Raycast(transform.position, transform.right, out RaycastHit hitRight, rayLenght);
-
         Physics.Raycast(transform.position, -transform.right, out RaycastHit hitLeft, rayLenght);
 
-   
+        
+        if (wallJumpOnCooldown)
+        {
+            characterCamera.Lens.Dutch = 0;
+            enableWallRun = false;
+            return;
+        }
+
         if (hitRight.collider != null && hitRight.collider.gameObject.tag == "Wall")
         {
             hit = hitRight;
             characterCamera.Lens.Dutch = cameraTitlt;
         }
-        else if(hitLeft.collider != null && hitLeft.collider.gameObject.tag == "Wall")
+        else if (hitLeft.collider != null && hitLeft.collider.gameObject.tag == "Wall")
         {
             hit = hitLeft;
             characterCamera.Lens.Dutch = -cameraTitlt;
@@ -207,55 +292,20 @@ public class ThirdPersonController : MonoBehaviour
             enableWallRun = false;
         }
 
-        if(hit.collider != null)
+        if (hit.collider != null)
         {
             enableWallRun = true;
             Debug.Log("AleluyaR");
 
             normalDebug = hit.normal;
             impactPoint = hit.point;
-            crossResult = Vector3.Cross(normalDebug, transform.up);//+1
+            crossResult = Vector3.Cross(normalDebug, transform.up); //+1
 
             if (Vector3.Dot(crossResult, transform.forward) < 0)
             {
                 crossResult *= -1;
             }
         }
-
-
-
-
-
-
-        /*
-        if (hitRight.collider != null &&  hitRight.collider.gameObject.tag == "Wall")
-        {
-
-
-
-            enableWallRun = true;
-            Debug.Log("AleluyaR");
-
-            normalDebug = hitRight.normal;
-            impactPoint = hitRight.point;
-            crossResult = Vector3.Cross(normalDebug, transform.up);//+1
-
-            if( Vector3.Dot(crossResult,transform.forward) < 0)
-            {
-                crossResult *= -1;
-            }
-
-
-        }
-        else
-        {
-            enableWallRun =false;
-        }
-
-        if (hitLeft.collider != null && hitLeft.collider.gameObject.tag == "Wall")
-        {
-            Debug.Log("AleluyaL");
-        }*/
     }
     private void OnDrawGizmos()
     {

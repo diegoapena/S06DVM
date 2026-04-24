@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+
 public class PlayerController : MonoBehaviour
 {
     public InputSystem_Actions inputs;
@@ -20,6 +21,8 @@ public class PlayerController : MonoBehaviour
     public float dashForce;
     public float dashDuration = 0.2f;
     private float dashTimer;
+
+    
 
 
 
@@ -120,4 +123,8 @@ public class PlayerController : MonoBehaviour
         dashTimer = dashDuration;
     }
 
+
+
 }
+
+
