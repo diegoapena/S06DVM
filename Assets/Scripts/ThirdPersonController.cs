@@ -56,12 +56,10 @@ public class ThirdPersonController : MonoBehaviour
     public float wallJumpCooldownTime = 5f;
     [FoldoutGroup("WallRun")]
     public bool enableWallRun;
-    
-    [FoldoutGroup("Player Stats")]
-    public int maxHealth = 100; // Vida máxima del jugador
-    [FoldoutGroup("Player Stats")]
-    private int currentHealth; // Vida actual del jugador
 
+    [FoldoutGroup("Vida")]
+    public int maxHealth = 100;
+    public int currentHealth;
 
     Vector3 normalDebug;
     Vector3 impactPoint;
@@ -87,9 +85,16 @@ public class ThirdPersonController : MonoBehaviour
 
         inputs.Player.Sprint.performed += OnDash;
     }
+    private void OnDisable()
+    {
+        inputs.Disable(); 
+        inputs.Player.Jump.performed -= OnJump; 
+        inputs.Player.Sprint.performed -= OnDash; 
+    }
     void Start()
     {
         currentHealth = maxHealth;
+        UIManager.Instance.UpdatePlayerHealth(currentHealth, maxHealth);
     }
     void Update()
     {
@@ -97,20 +102,23 @@ public class ThirdPersonController : MonoBehaviour
         OnMove();
         //OnSimpleMove();
     }
-    public void TakeDamage(int damage)
+    public void TakeDamage(int amount)
     {
-        currentHealth -= damage; // Reducir la vida
-        Debug.Log($"Player Health: {currentHealth}");
+        currentHealth -= amount;
+        Debug.Log("Vida actual: " + currentHealth);
+
+        UIManager.Instance.UpdatePlayerHealth(currentHealth, maxHealth);
 
         if (currentHealth <= 0)
         {
-            Debug.Log("Player died. Restarting scene...");
-            SceneManager.LoadScene(SceneManager.GetActiveScene().name); // Reiniciar la escena
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
     }
 
+
     public void OnMove()
     {
+        if (controller == null) return;
         Vector3 cameraForwardDir = characterCamera.transform.forward;
         cameraForwardDir.y = 0;
         cameraForwardDir.Normalize();
@@ -127,7 +135,7 @@ public class ThirdPersonController : MonoBehaviour
 
 
         }
-        //>?
+        
         Vector3 moveDir;
         if (!enableWallRun)
         {
@@ -175,6 +183,7 @@ public class ThirdPersonController : MonoBehaviour
 
     private void OnJump(InputAction.CallbackContext context)
     {
+        if (controller == null) return;
         if (enableWallRun && !wallJumpOnCooldown) // Detectar si está en Wall Run y no en cooldown
         {
             PerformWallJump();
@@ -193,7 +202,7 @@ public class ThirdPersonController : MonoBehaviour
         source.GenerateImpulse();
         verticalVelocity = jumpForce; 
         Debug.Log("Wall Jump realizado");
-        // Detectar la pared con raycast lateral
+        // Detectamos la pared con raycast lateral
         RaycastHit hit;
         if (Physics.Raycast(transform.position, transform.right, out hit, rayLenght) && hit.collider.CompareTag("Wall"))
         {

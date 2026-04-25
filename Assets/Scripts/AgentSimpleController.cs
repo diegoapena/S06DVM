@@ -4,13 +4,14 @@ public class AgentSimpleController : MonoBehaviour
 {
     public Transform Target;
     private NavMeshAgent agent;
-    
+
+    [Header("Combate")]
+    public int damage = 10; // Daño que inflige el enemigo
 
     void Start()
     {
         agent = GetComponent<NavMeshAgent>();
 
-        
         if (Target == null)
         {
             GameObject playerObject = GameObject.FindWithTag("Player");
@@ -28,21 +29,19 @@ public class AgentSimpleController : MonoBehaviour
             agent.SetDestination(Target.position);
         }
     }
-    private void OnControllerColliderHit(ControllerColliderHit hit)
+
+    private void OnTriggerEnter(Collider other)
     {
-        if (hit.gameObject.CompareTag("Player")) // Verificar si colisiona con el jugador
+        if (other.CompareTag("Player"))
         {
-            ThirdPersonController player = hit.gameObject.GetComponent<ThirdPersonController>();
+            ThirdPersonController player = other.GetComponent<ThirdPersonController>();
             if (player != null)
             {
-                player.TakeDamage(10); // Llamar al método TakeDamage del jugador
+                player.TakeDamage(damage);
             }
         }
     }
-
-
     
-
     private void OnDrawGizmos()
     {
         Gizmos.color = Color.red;
